@@ -31,7 +31,7 @@ function build() {
     <p class="tl-stats"></p>
     <ul class="tl-events" aria-label="Events this year"></ul>
     <p class="tl-note">A face lights up once its owner has made a first key discovery, and stays lit until death (†). ★ marks Nobel Prize years.
-      Dim faces: not yet born, not yet broken through, or deceased. Hover or click an event to see who was involved.</p>`;
+      Dim faces: not yet born, not yet broken through, or deceased. Hover, click or tap an event to see who was involved.</p>`;
   [play, out, slider, stats, list] = [".tl-play", ".tl-year", "input", ".tl-stats", ".tl-events"].map(s => panel.querySelector(s));
   slider.oninput = () => { stop(); set(+slider.value); };
   play.onclick = () => (timer ? stop() : start());
@@ -61,6 +61,17 @@ function apply() {
   App.pin(shown);
 }
 
+// On a phone the photo sits above the panel, so a tap that lights faces up scrolls them into view.
+// On a wide screen the whole photo is already visible and this does nothing.
+function revealPhoto(ids) {
+  if (!ids?.length) return;
+  const r = App.stage.getBoundingClientRect();
+  const ys = ids.map(id => r.top + (App.faceCenter(id).y / 100) * r.height);
+  const lo = Math.min(...ys), hi = Math.max(...ys);
+  if (lo >= 8 && hi <= innerHeight - 8) return;
+  window.scrollBy({ top: (lo + hi) / 2 - innerHeight * 0.4, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
 function row(e) {
   const li = h("li", `ev ${e.kind}`);
   const body = e.ids.length ? h("button", "") : h("span", "ev-plain");
@@ -75,6 +86,7 @@ function row(e) {
       selected = selected === e ? null : e;
       apply();
       list.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b._e === selected)));
+      if (selected) revealPhoto(e.ids);
     };
   }
   li.append(body);

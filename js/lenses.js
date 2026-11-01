@@ -61,11 +61,11 @@ function campsHtml() {
     <h2>Quantum camps around 1927</h2>${rows.join("")}
     <p class="note" aria-live="polite"></p>
     <p class="fine">A deliberate simplification. Views shifted over time, many attendees took no public side, and only people whose stance
-      is clearly documented are placed. Hover a name, a camp or a face for the reason and its source.</p>`;
+      is clearly documented are placed. Hover or tap a name, a camp or a face for the reason and its source.</p>`;
 }
 
 function mountCamps(el) {
-  const note = el.querySelector(".note"), idle = "Hover a name, a camp or a face.";
+  const note = el.querySelector(".note"), idle = "Hover or tap a name, a camp or a face for the reason and its source.";
   const show = id => {
     const s = STANCES[id];
     note.innerHTML = `<strong>${App.byId[id].name}</strong> · ${CAMPS[campOf(id)].label}. ` +
@@ -80,10 +80,11 @@ function mountCamps(el) {
   const out = () => { App.highlight(null); note.textContent = idle; };
   const face = e => { const f = e.target.closest(".spot"); if (f) show(f.dataset.id); };
   note.textContent = idle;
-  el.addEventListener("pointerover", over);
+  el.addEventListener("pointerover", e => { if (e.pointerType === "mouse") over(e); }); // touch pointers leave as soon as the finger lifts
+  el.addEventListener("pointerout", e => { if (e.pointerType === "mouse") out(); });
   el.addEventListener("focusin", over);
-  el.addEventListener("pointerout", out);
   el.addEventListener("focusout", out);
+  el.addEventListener("click", over); // a tap shows the reason too; it stays until the next tap elsewhere
   App.stage.addEventListener("pointerover", face);
   App.stage.addEventListener("focusin", face);
   return () => { // panel removal drops its own listeners; the stage ones must be removed here

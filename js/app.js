@@ -43,9 +43,9 @@ export function faceCenter(id) {
 
 // ── Highlight & lenses (public) ──────────────────────────
 let pinned = null; // ids highlighted by a module (tour, graph); hover falls back to these
-export function highlight(ids) {
+export function highlight(ids, dim = true) {
   const set = new Set(ids || []);
-  stage.classList.toggle("dim", set.size > 0);
+  stage.classList.toggle("dim", set.size > 0 && dim);
   for (const [id, el] of Object.entries(spots)) el.classList.toggle("lit", set.has(id));
 }
 export function pin(ids) { pinned = ids; highlight(ids); }
@@ -85,8 +85,8 @@ export function setClickHandler(fn) { clickHandler = fn; }
 
 export { stage };
 
-// Inserts a module's panel directly below the photo (outside the mobile scroller, so sticky positioning still works).
-export function belowPhoto(el) { stage.parentElement.after(el); }
+// Inserts a module's panel directly below the photo and the preview card (outside the mobile scroller, so sticky positioning still works).
+export function belowPhoto(el) { tip.after(el); }
 
 // ── Hotspots & tooltip ───────────────────────────────────
 $("photo").src = IMG;
@@ -108,28 +108,64 @@ const chips = p => (p.nobel || []).map(n => `<span class="chip">Nobel · ${n}</s
 
 // Docked: the tooltip sits in a top corner of the photo (sky and building, no faces) instead of following the pointer.
 // Used while lines are drawn on the photo, so the card never covers them.
-let docked = false, tipFor = null;
+let docked = false, tipFor = null, tipTouch = false;
 export function dockTip(on) { docked = on; tip.classList.toggle("docked", on); }
 
-function showTip(p, x, y) {
+function showTip(p, x, y, touch = false) {
+  tipTouch = touch;
   tipFor = p;
+  // On touch the card holds a button, so it is a small dialog rather than a plain tooltip.
+  tip.setAttribute("role", touch ? "dialog" : "tooltip");
+  if (touch) tip.setAttribute("aria-label", p.name); else tip.removeAttribute("aria-label");
   tip.innerHTML = `
     <div class="row"><div class="portrait"></div>
       <div><h4>${p.name}</h4><p class="meta">${meta(p)}</p></div></div>
     <p class="tagline">${p.tagline}</p>
     <div class="chips">${chips(p)}</div>
     <p>${p.hook}</p>
-    <p class="hint">Click for the full story</p>`;
+    ${touch
+      ? `<button class="tip-go" type="button">Full story →</button>`
+      : `<p class="hint">Click for the full story</p>`}`;
+  tip.querySelector(".tip-go")?.addEventListener("click", () => openDetail(tipFor.id));
   Object.assign(tip.querySelector(".portrait").style, cropStyle(p.box));
   tip.hidden = false;
   moveTip(x, y);
-  highlight([p.id]);
+  if (touch) { revealPeek(); setTapLabel(p.id); } // scroll the card into view, and name the face on the photo
+  else clearTapLabel();
+  // Phones: ring the tapped face but keep the photo at full brightness — a darkened photo makes it hard to see what you picked.
+  if (!docked) highlight([p.id], !touch);
 }
+// Scrolls just enough that the card under the photo is visible. No-op when it already is.
+function revealPeek() {
+  const r = tip.getBoundingClientRect();
+  if (r.bottom <= innerHeight - 8) return;
+  const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollBy({ top: r.bottom - innerHeight + 16, behavior: smooth ? "smooth" : "auto" });
+}
+// The card sits below the picture, so the photo itself says who was tapped.
+let tapLabel = null;
+function setTapLabel(id) {
+  clearTapLabel();
+  const [, y, , h] = byId[id].box;
+  tapLabel = document.createElement("span");
+  tapLabel.className = "tap-label";
+  tapLabel.textContent = byId[id].name;
+  // Bottom row: the label would be clipped by the photo edge. Also flip when a lens label already sits under the face.
+  if ((y + h) / H > 0.8 || spots[id].querySelector(".label")) tapLabel.classList.add("flip");
+  spots[id].append(tapLabel);
+}
+function clearTapLabel() { tapLabel?.remove(); tapLabel = null; }
 function moveTip(x, y) {
+  tip.classList.toggle("peek", tipTouch); // phones: the card lives in the page flow under the photo, so nothing covers a face
+  if (tipTouch) {
+    tip.style.left = tip.style.top = tip.style.right = tip.style.bottom = tip.style.width = "";
+    return;
+  }
   const r = tip.getBoundingClientRect(), pad = 18;
   if (docked) { // corner opposite the hovered face
     const s = stage.getBoundingClientRect(), right = faceCenter(tipFor.id).x < 50;
-    tip.style.left = `${right ? Math.max(8, s.right - r.width - 12) : Math.max(8, s.left + 12)}px`;
+    const left = right ? s.right - r.width - 12 : s.left + 12;
+    tip.style.left = `${Math.max(8, Math.min(innerWidth - r.width - 8, left))}px`; // the photo scrolls on phones
     tip.style.top = `${Math.max(8, s.top + 12)}px`;
     return;
   }
@@ -138,24 +174,45 @@ function moveTip(x, y) {
   tip.style.left = `${Math.max(8, left)}px`;
   tip.style.top = `${Math.max(8, top)}px`;
 }
-function hideTip() { tip.hidden = true; highlight(pinned); }
+function hideTip() { tip.hidden = true; tapId = null; clearTapLabel(); highlight(pinned); }
 
+// Hover is the desktop preview. A touch has no hover, so the first tap previews and the second opens the story.
+let tapId = null, tapType = "mouse";
+stage.addEventListener("pointerdown", e => { tapType = e.pointerType; });
 stage.addEventListener("pointerover", e => {
   const el = e.target.closest(".spot");
-  if (el && e.pointerType !== "touch") showTip(byId[el.dataset.id], e.clientX, e.clientY); // touch: a tap opens the dialog instead
+  if (el && e.pointerType === "mouse") showTip(byId[el.dataset.id], e.clientX, e.clientY);
 });
 stage.addEventListener("pointermove", e => { if (!tip.hidden) moveTip(e.clientX, e.clientY); });
-stage.addEventListener("pointerout", e => { if (e.target.closest(".spot") && !e.relatedTarget?.closest?.(".spot")) hideTip(); });
+stage.addEventListener("pointerout", e => { // touch pointers leave as soon as the finger lifts, so only the mouse dismisses
+  if (e.pointerType === "mouse" && e.target.closest(".spot") && !e.relatedTarget?.closest?.(".spot")) hideTip();
+});
 stage.addEventListener("focusin", e => {
   const el = e.target.closest(".spot");
-  if (!el) return;
+  if (!el?.matches(":focus-visible")) return; // touch taps focus a face too; the click below shows the card instead
   const r = el.getBoundingClientRect();
   showTip(byId[el.dataset.id], r.right, r.top);
 });
-stage.addEventListener("focusout", hideTip);
+stage.addEventListener("focusout", e => {
+  if (tip.contains(e.relatedTarget)) return; // focus moved to the card's Full story button
+  hideTip();
+});
 stage.addEventListener("click", e => {
   const el = e.target.closest(".spot");
-  if (el) (clickHandler || openDetail)(el.dataset.id);
+  if (!el) return;
+  const id = el.dataset.id;
+  if (clickHandler) return clickHandler(id); // quiz: one tap answers
+  if (tapType !== "mouse" && e.detail !== 0 && tapId !== id) { // touch: first tap previews, like a hover
+    tapId = id;
+    const r = el.getBoundingClientRect();
+    return showTip(byId[id], r.right, r.bottom, true);
+  }
+  tapId = null;
+  openDetail(id);
+});
+// Tapping anywhere else dismisses the touch preview. The card is tappable, so taps inside it are ignored.
+document.addEventListener("click", e => {
+  if (tapId && !e.target.closest?.(".spot, #tip")) { tapId = null; hideTip(); }
 });
 
 // ── Detail dialog & narration ────────────────────────────
@@ -178,9 +235,25 @@ export function openDetail(id) {
   $("d-legacy").textContent = p.legacy;
   $("d-extra").replaceChildren(); // modules refill this on "person:open"
   if (!dlg.open) dlg.showModal();
+  pushStory(id); // gives the back gesture/button one step to undo, so it closes the story instead of leaving the site
   dlg.scrollTop = 0;
+  dlg.querySelector(".d-body").scrollTop = 0; // on phones the story scrolls inside the dialog, not the dialog itself
   document.dispatchEvent(new CustomEvent("person:open", { detail: { id } }));
 }
+
+// ── Back gesture closes the story ────────────────────────
+// Opening a person pushes one history entry; closing pops it. Prev/Next replace that entry, so back never walks the story.
+let storyPushed = false, closedByBack = false;
+function pushStory(id) {
+  if (storyPushed) return history.replaceState({ person: id }, "");
+  history.pushState({ person: id }, "");
+  storyPushed = true;
+}
+addEventListener("popstate", () => {
+  if (!dlg.open) return;
+  closedByBack = true;
+  dlg.close(); // the "close" handler below then skips its own history.back()
+});
 
 function step(delta) {
   const i = PEOPLE.findIndex(p => p.id === current);
@@ -190,7 +263,12 @@ $("d-prev").onclick = () => step(-1);
 $("d-next").onclick = () => step(1);
 dlg.querySelector("[data-close]").onclick = () => dlg.close();
 dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); }); // backdrop click
-dlg.addEventListener("close", stopNarration);
+dlg.addEventListener("close", () => {
+  stopNarration();
+  if (storyPushed && !closedByBack) history.back(); // closing with × or Esc also undoes the entry we pushed
+  storyPushed = false;
+  closedByBack = false;
+});
 dlg.addEventListener("keydown", e => {
   if (e.target.closest("input, select, textarea, [role=tablist]")) return; // sliders and diagram tabs own their arrow keys
   if (e.key === "ArrowRight") step(1);

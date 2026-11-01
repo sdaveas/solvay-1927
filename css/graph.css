@@ -28,6 +28,7 @@ i.dash { border-top-style: dashed; }
 @media (max-width: 600px) {
   .cx-legend { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; }
   .cx-hint, .cx-chip { flex: none; white-space: nowrap; }
+  .cx-edges .cx-hit { stroke-width: 22px; } /* a 14px line is too thin to hit with a thumb */
 }
 
 /* ── Network view ── */
@@ -47,10 +48,13 @@ i.dash { border-top-style: dashed; }
 .cx-graph.hl .cx-edge.on .cx-head { fill-opacity: 1; }
 .cx-edges .cx-head { pointer-events: none; transition: fill-opacity .15s; }
 .cx-edges .cx-hit { fill: none; stroke: transparent; stroke-width: 14px; pointer-events: stroke; cursor: help; }
-.cx-edge:hover .cx-line { stroke-width: 4px; stroke-opacity: 1; }
+.cx-edge:hover .cx-line, .cx-edge.sel .cx-line { stroke-width: 4px; stroke-opacity: 1; }
+.cx-edge.sel .cx-head { fill-opacity: 1; }
 .cx-nodes { position: absolute; inset: 0; }
 .cx-node {
-  position: absolute; left: 0; top: 0; padding: 0; border: 0; border-radius: 42%; cursor: pointer; touch-action: none;
+  position: absolute; left: 0; top: 0; padding: 0; border: 0; border-radius: 42%; cursor: pointer;
+  /* pan-y: a node covers most of the network, so a vertical swipe must still scroll the page. Drag sideways to move one. */
+  touch-action: pan-y;
   background-repeat: no-repeat; background-color: var(--line); box-shadow: 0 0 0 2px var(--line), 0 4px 12px #0008;
   transition: opacity .15s, box-shadow .15s;
 }

@@ -23,22 +23,22 @@
     <p class="kicker">Brussels · October 1927</p>
     <h1>The Fifth Solvay Conference</h1>
     <p class="sub">Twenty-nine physicists met to argue about electrons and photons. Seventeen of them won Nobel Prizes.
-      Point at a face to meet them; click or tap for the full story.</p>
+      Point at or tap a face to meet them; click or tap again for the full story.</p>
   </header>
 
   <nav id="tools" aria-label="Views"></nav>
 
   <main>
-    <p class="swipe-hint">Swipe sideways to see everyone. Tap a face for their story.</p>
+    <p class="swipe-hint">Swipe sideways to see everyone. Tap a face to meet them, then tap Full story.</p>
     <div class="scroller">
       <div class="stage" id="stage">
         <img id="photo" width="2000" height="1447" fetchpriority="high"
           alt="Group photograph of the 29 attendees of the 1927 Solvay Conference, in three rows.">
       </div>
     </div>
+    <!-- Preview card: fixed near the pointer on a mouse, in the flow under the photo on a phone. -->
+    <div class="tip" id="tip" role="tooltip" hidden></div>
   </main>
-
-  <div class="tip" id="tip" role="tooltip" hidden></div>
 
   <dialog id="detail" aria-labelledby="d-name">
     <button class="close" data-close aria-label="Close">×</button>

@@ -36,7 +36,7 @@ Phases 0–2 are done. All five agents delivered, and every feature passed a bro
 | `cropStyle(box)` | CSS that shows just one face, for portraits and graph nodes |
 | `faceCenter(id)` | Face centre in % of the photo, for drawing overlays |
 | `stage` | Photo container (`position: relative`). Overlays go here with `pointer-events: none` |
-| `highlight(ids)` / `pin(ids)` | Dim everyone except `ids`. `pin` keeps that state after hover ends (tours, graph). `pin(null)` clears it |
+| `highlight(ids, dim = true)` / `pin(ids)` | Dim everyone except `ids` (`dim: false` rings the faces and leaves the photo bright — used for the touch preview). `pin` keeps that state after hover ends (tours, graph). `pin(null)` clears it |
 | `setLens(fn)` | `fn(person) → {color?, label?}` tints faces and adds labels. `setLens(null)` clears |
 | `addTool(label, onToggle, group?)` | Toolbar toggle. Tools in the same `group` are exclusive (use `"lens"` for anything that calls `setLens`) |
 | `setClickHandler(fn)` | Replaces "click opens detail" while set (quiz). `null` restores it |
@@ -63,7 +63,7 @@ Why these models: Opus for the work where accuracy and judgement matter (researc
 
 ### B · Connections UI
 - "Connections" tool: hovering a face draws curved SVG arcs on the photo to every connected face, colored by type, with arrowheads for directed types. Includes a legend and type filter chips.
-- Network view below the photo: a D3 force layout (`https://cdn.jsdelivr.net/npm/d3@7/+esm`) with face crops as nodes. Hovering an edge shows its summary and source; clicking a node calls `openDetail`.
+- Network view below the photo: a D3 force layout (`https://cdn.jsdelivr.net/npm/d3@7/+esm`) with face crops as nodes. Hovering a face lights its lines; hovering or tapping an edge shows its summary and source; clicking a node calls `openDetail`. On touch the first tap lights a face's lines and a second tap opens the page.
 - On `person:open`, append a "Connections" section to `#d-extra`: type, the other person (clickable), the summary and the source link.
 - Must work with the 3 seed edges and scale to about 150.
 
@@ -110,7 +110,7 @@ Why these models: Opus for the work where accuracy and judgement matter (researc
 - Reconcile tour text with fact-check fixes, and apply any core changes the agents asked for.
 
 ## Phase 3: polish and ship
-- Mobile layout (tap to open, no hover), a keyboard and screen-reader pass, and a reduced-motion check.
+- Mobile layout (tap a face to preview it in a card under the photo, "Full story" opens the dialog; no hover; the back gesture closes the story), a keyboard and screen-reader pass, and a reduced-motion check.
 - Serve a smaller image (2.6 MB → about 2000 px WebP) from our own host.
 - Pick a deploy target.
 

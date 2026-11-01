@@ -71,8 +71,10 @@ const faceOf = e => (active ? e.target.closest(".spot")?.dataset.id : null);
 const leaving = e => faceOf(e) && !e.relatedTarget?.closest?.(".spot");
 App.stage.addEventListener("pointerover", e => { const id = faceOf(e); if (id) show(id); });
 App.stage.addEventListener("focusin", e => { const id = faceOf(e); if (id) show(id); });
-App.stage.addEventListener("pointerout", e => { if (leaving(e)) clear(); });
+// Touch pointers leave as soon as the finger lifts, so on a tap the arcs stay until the next tap instead.
+App.stage.addEventListener("pointerout", e => { if (e.pointerType === "mouse" && leaving(e)) clear(); });
 App.stage.addEventListener("focusout", e => { if (leaving(e)) clear(); });
+App.stage.addEventListener("pointerdown", e => { if (active && !e.target.closest(".spot")) clear(); }); // tap away from a face
 
 // ── Legend with type filters ─────────────────────────────
 function mkLegend() {
@@ -82,7 +84,7 @@ function mkLegend() {
   el.className = "cx-legend";
   el.setAttribute("role", "group");
   el.setAttribute("aria-label", "Connection types");
-  el.innerHTML = `<span class="cx-hint">Hover or focus a face</span>` + T.filter(t => n[t]).map(t => {
+  el.innerHTML = `<span class="cx-hint">Hover or tap a face</span>` + T.filter(t => n[t]).map(t => {
     const x = TYPES[t];
     return `<button class="cx-chip" data-t="${t}" aria-pressed="${!off.has(t)}" style="--c:${x.color}"${x.directed ? ' title="Arrow points to the student / the one influenced"' : ""}>` +
       `<i class="${x.dash ? "dash" : ""}"></i>${x.label}${x.directed ? " →" : ""} <b>${n[t]}</b></button>`;
@@ -122,19 +124,31 @@ function buildNet(d3, box) {
     Object.assign(links[i], { g, hit: g.children[0], line: g.children[1], head: g.children[2] });
   });
 
+  // A hover lights a face and its lines. A touch has no hover, so the first tap lights them and a second tap opens the page.
+  let tapType = "mouse", picked = null;
+  const light = d => {
+    const nb = new Set([d.id, ...vis(d.id).map(r => other(r, d.id))]);
+    box.classList.add("hl");
+    for (const n of nodes) n.el.classList.toggle("on", nb.has(n.id));
+    for (const l of links) l.g.classList.toggle("on", !off.has(l.r.type) && (l.r.a === d.id || l.r.b === d.id));
+  };
+  const unlight = () => { picked = null; box.classList.remove("hl"); };
+
   const sel = d3.select(box.querySelector(".cx-nodes")).selectAll("button").data(nodes).join("button")
     .attr("class", "cx-node").attr("aria-label", d => d.p.name)
     .style("width", `${nw}px`)
     .each(function (d) { d.el = this; Object.assign(this.style, App.cropStyle(d.p.box)); })
     .html(d => `<span class="cx-name">${esc(short(d.p.name))}</span>`)
-    .on("click", (e, d) => App.openDetail(d.id))
-    .on("pointerenter focus", (e, d) => {
-      const nb = new Set([d.id, ...vis(d.id).map(r => other(r, d.id))]);
-      box.classList.add("hl");
-      for (const n of nodes) n.el.classList.toggle("on", nb.has(n.id));
-      for (const l of links) l.g.classList.toggle("on", !off.has(l.r.type) && (l.r.a === d.id || l.r.b === d.id));
+    .on("pointerenter", (e, d) => { if (e.pointerType === "mouse") light(d); })
+    .on("focus", (e, d) => light(d))
+    .on("pointerleave", e => { if (e.pointerType === "mouse") unlight(); })
+    .on("blur", () => unlight())
+    .on("click", (e, d) => {
+      if (tapType === "mouse" || e.detail === 0) return App.openDetail(d.id); // mouse and keyboard open straight away
+      if (picked !== d.id) { picked = d.id; return light(d); } // touch: first tap shows the connections, like a hover
+      unlight();
+      App.openDetail(d.id);
     })
-    .on("pointerleave blur", () => box.classList.remove("hl"))
     .call(d3.drag()
       .on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.15).restart(); d.fx = d.x; d.fy = d.y; })
       .on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; })
@@ -187,12 +201,19 @@ function buildNet(d3, box) {
     card.style.top = `${y + 14 + ch > h ? Math.max(8, y - 14 - ch) : y + 14}px`;
   };
   const later = e => { if (e.pointerType === "mouse") hideT = setTimeout(hideCard, 350); }; // lets the pointer travel onto the card to click its link
+  const markEdge = g => { for (const l of links) l.g.classList.toggle("sel", l.g === g); }; // a tapped line stays thick
   svgEl.addEventListener("pointerover", showCard);
-  svgEl.addEventListener("click", showCard);
+  svgEl.addEventListener("click", e => { showCard(e); markEdge(e.target.closest(".cx-edge")); });
   svgEl.addEventListener("pointerout", e => { if (e.target.closest(".cx-edge")) later(e); });
   card.addEventListener("pointerenter", () => clearTimeout(hideT));
   card.addEventListener("pointerleave", later);
-  box.addEventListener("pointerdown", e => { if (!e.target.closest(".cx-card, .cx-edge")) hideCard(); });
+  box.addEventListener("pointerdown", e => {
+    tapType = e.pointerType;
+    if (e.target.closest(".cx-card, .cx-edge, .cx-node")) return; // tap empty space clears whatever the last tap lit
+    hideCard();
+    markEdge(null);
+    unlight();
+  });
 
   const ro = new ResizeObserver(() => {
     if (box.clientWidth === w && box.clientHeight === h) return;
@@ -206,6 +227,8 @@ function buildNet(d3, box) {
     for (const l of links) l.g.style.display = off.has(l.r.type) ? "none" : "";
     sel.classed("iso", d => !vis(d.id).length);
     hideCard();
+    markEdge(null);
+    unlight();
     render();
   };
   filter();
@@ -218,7 +241,7 @@ async function mkNet() {
   netSec.className = "cx-net";
   netSec.setAttribute("aria-labelledby", "cx-net-h");
   netSec.innerHTML = `<h2 id="cx-net-h">The network</h2>
-    <p class="cx-sub">Everyone in the photo who is linked to someone else. Drag a face to pull the web around, hover a line for the story and its source, click a face to open their page.</p>
+    <p class="cx-sub">Everyone in the photo who is linked to someone else. Drag a face to pull the web around. Hover a line for the story and its source; on a phone, tap a line or a face — tap a face again for their page.</p>
     <div class="cx-graph"><p class="cx-load">Loading…</p></div>`;
   document.querySelector("main").append(netSec);
   const box = netSec.querySelector(".cx-graph");
